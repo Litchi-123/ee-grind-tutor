@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<!--
+Adapted from SenmuuuuW/dsh-Grind at ff0679d92e2ecdbf5601ffb42184764bc71668f2
+MIT License
+
+Copyright (c) 2026 SenmuuuuW
+Copyright (c) 2026 Litchi-123 (modifications and standalone demos)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>手绘预测叠图 · RC / 二极管</title>
+  <style>
+    :root {
+      --bg: #f4efe4;
+      --ink: #1d2430;
+      --muted: #5c6570;
+      --card: #fffdf8;
+      --line: #d7cfc0;
+      --guess: #c45c26;
+      --real: #1f4e79;
+      --gap: rgba(196, 92, 38, 0.28);
+      --accent: #1f4e79;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 "Segoe UI", "PingFang SC", sans-serif; }
+    body { min-height: 100vh; }
+    header, main { width: min(1100px, calc(100% - 24px)); margin: 0 auto; }
+    header { padding: 18px 0 8px; }
+    h1 { font-size: 1.35rem; margin: 0 0 6px; }
+    .lead { margin: 0; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 0.9fr); gap: 16px; padding: 12px 0 28px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+    .modes, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, select { font: inherit; }
+    button {
+      border: 1px solid var(--line); background: #fff; color: var(--ink);
+      border-radius: 999px; padding: 8px 14px; min-height: 44px; cursor: pointer;
+    }
+    button[aria-pressed="true"], button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    canvas {
+      width: 100%; height: auto; display: block; margin-top: 12px;
+      background: #fff; border: 1px solid var(--line); border-radius: 10px;
+      touch-action: none; cursor: crosshair;
+    }
+    label { display: grid; gap: 4px; margin: 10px 0; color: var(--muted); font-size: 0.92rem; }
+    input[type="range"] { width: 100%; min-height: 44px; }
+    .value { color: var(--ink); font-variant-numeric: tabular-nums; }
+    .note { min-height: 4.2em; margin: 10px 0 0; }
+    .hint { color: var(--muted); font-size: 0.9rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: 0.9rem; }
+    .swatch { display: inline-block; width: 18px; height: 4px; border-radius: 99px; margin-right: 6px; vertical-align: middle; }
+    @media (max-width: 800px) {
+      .layout { grid-template-columns: 1fr; }
+      h1 { font-size: 1.2rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>先画一笔，再揭晓真曲线</h1>
+    <p class="lead">曲线记成 41 个等距高度。揭晓后只标偏差，不打分。滑块改参数会立刻重绘真值。</p>
+  </header>
+  <main class="layout">
+    <section class="card">
+      <div class="modes" role="tablist" aria-label="曲线类型">
+        <button type="button" id="mode-rc" aria-pressed="true">RC 阶跃响应</button>
+        <button type="button" id="mode-diode" aria-pressed="false">二极管伏安特性</button>
+      </div>
+      <canvas id="board" width="860" height="480" aria-label="预测画布"></canvas>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--guess)"></i>你画的</span>
+        <span><i class="swatch" style="background:var(--real)"></i>解析曲线</span>
+        <span><i class="swatch" style="background:rgba(196,92,38,.55)"></i>偏差区</span>
+      </div>
+      <p class="note" id="verdict">先选「我先试试」，沿横轴从左画到右。也可以直接听。</p>
+      <div class="actions">
+        <button type="button" class="primary" id="try">我先试试</button>
+        <button type="button" id="listen">直接听</button>
+        <button type="button" id="reveal" disabled>揭晓</button>
+        <button type="button" id="reset">重画</button>
+      </div>
+    </section>
+    <aside class="card">
+      <div id="rc-controls">
+        <label>电源 Us <span class="value" id="us-val">6.0 V</span>
+          <input id="us" type="range" min="1" max="12" step="0.5" value="6">
+        </label>
+        <label>电阻 R <span class="value" id="r-val">1.0 kΩ</span>
+          <input id="r" type="range" min="0.2" max="5" step="0.1" value="1">
+        </label>
+        <label>电容 C <span class="value" id="c-val">1000 µF</span>
+          <input id="c" type="range" min="100" max="2000" step="50" value="1000">
+        </label>
+        <p class="hint" id="tau-hint">τ = RC = 1.000 s。横轴画到 5τ。充电：Uc = Us(1 − e^(−t/τ))。</p>
+      </div>
+      <div id="diode-controls" hidden>
+        <label>饱和电流 Is <span class="value" id="is-val">1 pA</span>
+          <input id="isat" type="range" min="1" max="100" step="1" value="1">
+        </label>
+        <label>温度 T <span class="value" id="t-val">300 K</span>
+          <input id="temp" type="range" min="250" max="400" step="5" value="300">
+        </label>
+        <p class="hint">肖克利方程：I = Is(e^(V/VT) − 1)，VT = kT/q。横轴 0～0.8 V。与 0.7 V 恒压降模型不是同一条曲线。</p>
+      </div>
+      <p class="hint">算法对照：dsh-Grind <a href="https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/lecture/guess.ts"><code>src/model/lecture/guess.ts</code></a> 的 41 点判定；RC 对照 <a href="https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/lecture/labs/electric.ts"><code>labs/electric.ts</code></a> 的 <code>capacitor()</code>；二极管对照 <a href="https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/lecture/labs/devices-diode.ts"><code>labs/devices-diode.ts</code></a>。</p>
+    </aside>
+  </main>
+  <script>
+    const GUESS_POINTS = 41;
+    const VT_PER_K = 8.617333262145e-5;
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+    const verdictEl = document.getElementById("verdict");
+
+    const state = {
+      mode: "rc",
+      trying: false,
+      revealed: false,
+      drawing: false,
+      stroke: [],
+      guess: null,
+      us: 6,
+      rKohm: 1,
+      cUf: 1000,
+      isatPa: 1,
+      tempK: 300
+    };
+
+    const pad = { l: 58, r: 18, t: 18, b: 42 };
+
+    function tau() { return state.rKohm * 1000 * state.cUf * 1e-6; }
+    function xMax() { return state.mode === "rc" ? 5 * tau() : 0.8; }
+    function yMax() {
+      if (state.mode === "rc") return Math.max(1, state.us * 1.15);
+      const iEnd = diodeCurrent(0.8);
+      return Math.max(0.2, iEnd * 1.15);
+    }
+    function xs() {
+      const max = xMax();
+      return Array.from({ length: GUESS_POINTS }, (_, i) => (max * i) / (GUESS_POINTS - 1));
+    }
+    function rcVoltage(t) {
+      return state.us * -Math.expm1(-t / tau());
+    }
+    function diodeCurrent(vd) {
+      const thermal = state.tempK * VT_PER_K;
+      const satMa = state.isatPa * 1e-9;
+      return satMa * Math.expm1(vd / thermal);
+    }
+    function realYs() {
+      return xs().map((x) => (state.mode === "rc" ? rcVoltage(x) : diodeCurrent(x)));
+    }
+    function xLabel() { return state.mode === "rc" ? "t / s" : "VD / V"; }
+    function yLabel() { return state.mode === "rc" ? "Uc / V" : "I / mA"; }
+
+    function plotBox() {
+      return {
+        x: pad.l,
+        y: pad.t,
+        w: canvas.width - pad.l - pad.r,
+        h: canvas.height - pad.t - pad.b
+      };
+    }
+    function toPx(x, y) {
+      const box = plotBox();
+      return {
+        x: box.x + (x / xMax()) * box.w,
+        y: box.y + box.h - (y / yMax()) * box.h
+      };
+    }
+    function fromPx(px, py) {
+      const box = plotBox();
+      const x = ((px - box.x) / box.w) * xMax();
+      const y = ((box.y + box.h - py) / box.h) * yMax();
+      return { x, y };
+    }
+
+    function sampleGuess(points) {
+      const samples = xs();
+      const ordered = points.slice().sort((a, b) => a.x - b.x);
+      if (ordered.length < 2) return null;
+      return samples.map((x) => {
+        if (x <= ordered[0].x) return ordered[0].y;
+        if (x >= ordered[ordered.length - 1].x) return ordered[ordered.length - 1].y;
+        let i = 1;
+        while (i < ordered.length && ordered[i].x < x) i += 1;
+        const a = ordered[i - 1];
+        const b = ordered[i];
+        const t = (x - a.x) / Math.max(1e-9, b.x - a.x);
+        return a.y + (b.y - a.y) * t;
+      });
+    }
+
+    function maxOf(values) { return values.reduce((m, v) => Math.max(m, v), -Infinity); }
+    function bow(ys) {
+      return maxOf(ys.map((y, i) => Math.abs(y - (ys[0] + ((ys[ys.length - 1] - ys[0]) * i) / (ys.length - 1)))));
+    }
+    function short(value) {
+      return String(Number(value.toFixed(Math.abs(value) < 10 ? 2 : Math.abs(value) < 100 ? 1 : 0)) + 0);
+    }
+
+    function judgeCurve(guess) {
+      const real = realYs();
+      const xvals = xs();
+      const known = real.filter(Number.isFinite);
+      const height = Math.max(1e-9, maxOf(known) - (-maxOf(known.map((y) => -y))));
+      const gaps = real.map((y, i) => (Number.isFinite(y) ? Math.abs(guess[i] - y) : 0));
+      const worst = gaps.indexOf(maxOf(gaps));
+      if (gaps[worst] <= height * 0.1) return { kind: "close" };
+      const cuts = [0, 13, 27, GUESS_POINTS - 1];
+      const thirds = cuts.slice(1).map((to, i) => ({
+        from: cuts[i], to, real: real[to] - real[cuts[i]], drew: guess[to] - guess[cuts[i]]
+      }));
+      const clear = (change) => Math.abs(change) > height * 0.15;
+      const back = thirds.filter((part) => clear(part.real) && clear(part.drew) && part.real * part.drew < 0);
+      if (back.length > 0) {
+        const first = back[0];
+        let last = first;
+        for (const part of back.slice(1)) if (part.from === last.to && part.real * first.real > 0) last = part;
+        return { kind: "turned", from: xvals[first.from], to: xvals[last.to], up: first.real > 0 };
+      }
+      if (known.length === real.length && bow(guess) < height * 0.08 && bow(real) > height * 0.12) {
+        const head = Math.abs(thirds[0].real);
+        const tail = Math.abs(thirds[2].real);
+        const oneWay = thirds.every((part) => part.real * thirds[0].real >= 0);
+        return {
+          kind: "straight",
+          bend: oneWay && head > tail * 1.7 ? "fast-first" : oneWay && tail > head * 1.7 ? "slow-first" : "turns",
+          up: real[real.length - 1] > real[0]
+        };
+      }
+      return {
+        kind: "gap",
+        at: xvals[worst],
+        drew: guess[worst],
+        real: real[worst],
+        sound: thirds.every((part) => !clear(part.real) || part.real * part.drew > 0)
+      };
+    }
+
+    function verdictText(guess) {
+      if (!guess) return "你选择了直接听。下面是解析曲线，没有对错。";
+      const verdict = judgeCurve(guess);
+      switch (verdict.kind) {
+        case "close": return "你几乎画中了。";
+        case "turned":
+          return "横轴从 " + short(verdict.from) + " 到 " + short(verdict.to) + " 这一段，你画的是往" + (verdict.up ? "下" : "上") + "走，其实是往" + (verdict.up ? "上" : "下") + "走。";
+        case "straight":
+          return "你画得差不多是一条直线。其实它" + (verdict.bend === "turns" ? "中间会拐弯" : (verdict.up ? "升" : "降") + "得" + (verdict.bend === "fast-first" ? "先快后慢" : "先慢后快")) + "。";
+        default:
+          return (verdict.sound ? "大方向对了。" : "") + "差得最多的是横轴 " + short(verdict.at) + " 那里：你画到 " + short(verdict.drew) + "，其实是 " + short(verdict.real) + "。";
+      }
+    }
+
+    function drawAxes() {
+      const box = plotBox();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "#c9c1b2";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(box.x, box.y);
+      ctx.lineTo(box.x, box.y + box.h);
+      ctx.lineTo(box.x + box.w, box.y + box.h);
+      ctx.stroke();
+      ctx.fillStyle = "#5c6570";
+      ctx.font = "13px Segoe UI, sans-serif";
+      ctx.fillText(yLabel(), 8, 16);
+      ctx.fillText(xLabel(), box.x + box.w - 48, canvas.height - 12);
+      ctx.fillText("0", box.x - 12, box.y + box.h + 16);
+      ctx.fillText(short(xMax()), box.x + box.w - 28, box.y + box.h + 16);
+      ctx.fillText(short(yMax()), 8, box.y + 10);
+    }
+
+    function strokeCurve(ys, color, width) {
+      const xvals = xs();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ys.forEach((y, i) => {
+        const p = toPx(xvals[i], y);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.stroke();
+    }
+
+    function shadeGap(guess, real) {
+      const xvals = xs();
+      ctx.fillStyle = "rgba(196, 92, 38, 0.28)";
+      ctx.beginPath();
+      guess.forEach((y, i) => {
+        const p = toPx(xvals[i], y);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      for (let i = real.length - 1; i >= 0; i -= 1) {
+        const p = toPx(xvals[i], real[i]);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawStroke() {
+      if (state.stroke.length < 2) return;
+      ctx.strokeStyle = "#c45c26";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      state.stroke.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.px, p.py);
+        else ctx.lineTo(p.px, p.py);
+      });
+      ctx.stroke();
+    }
+
+    function redraw() {
+      drawAxes();
+      if (state.revealed) {
+        const real = realYs();
+        if (state.guess) shadeGap(state.guess, real);
+        strokeCurve(real, "#1f4e79", 2.5);
+        if (state.guess) strokeCurve(state.guess, "#c45c26", 2);
+      } else if (state.guess) {
+        strokeCurve(state.guess, "#c45c26", 2.5);
+      } else {
+        drawStroke();
+      }
+    }
+
+    function canvasPoint(event) {
+      const rect = canvas.getBoundingClientRect();
+      const px = ((event.clientX - rect.left) / rect.width) * canvas.width;
+      const py = ((event.clientY - rect.top) / rect.height) * canvas.height;
+      const data = fromPx(px, py);
+      return { px, py, x: data.x, y: data.y };
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      document.getElementById("mode-rc").setAttribute("aria-pressed", String(mode === "rc"));
+      document.getElementById("mode-diode").setAttribute("aria-pressed", String(mode === "diode"));
+      document.getElementById("rc-controls").hidden = mode !== "rc";
+      document.getElementById("diode-controls").hidden = mode !== "diode";
+      resetGuess(false);
+      updateLabels();
+      redraw();
+    }
+
+    function resetGuess(keepReveal) {
+      state.stroke = [];
+      state.guess = null;
+      state.drawing = false;
+      if (!keepReveal) state.revealed = false;
+      document.getElementById("reveal").disabled = true;
+      if (!state.revealed) verdictEl.textContent = state.trying ? "沿横轴从左画到右，画完点揭晓。" : "先选「我先试试」，沿横轴从左画到右。也可以直接听。";
+    }
+
+    function updateLabels() {
+      document.getElementById("us-val").textContent = state.us.toFixed(1) + " V";
+      document.getElementById("r-val").textContent = state.rKohm.toFixed(1) + " kΩ";
+      document.getElementById("c-val").textContent = String(state.cUf) + " µF";
+      document.getElementById("is-val").textContent = String(state.isatPa) + " pA";
+      document.getElementById("t-val").textContent = String(state.tempK) + " K";
+      document.getElementById("tau-hint").textContent = "τ = RC = " + tau().toFixed(3) + " s。横轴画到 5τ。充电：Uc = Us(1 − e^(−t/τ))。";
+    }
+
+    canvas.addEventListener("pointerdown", (event) => {
+      if (!state.trying || state.revealed) return;
+      try { canvas.setPointerCapture(event.pointerId); } catch (err) { /* 无活动指针时仍继续画 */ }
+      state.drawing = true;
+      state.stroke = [canvasPoint(event)];
+      redraw();
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (!state.drawing) return;
+      state.stroke.push(canvasPoint(event));
+      redraw();
+    });
+    function endStroke() {
+      if (!state.drawing) return;
+      state.drawing = false;
+      state.guess = sampleGuess(state.stroke);
+      document.getElementById("reveal").disabled = !state.guess;
+      if (state.guess) verdictEl.textContent = "已经记下 41 个高度。点揭晓后只看偏差，不打分。";
+      redraw();
+    }
+    canvas.addEventListener("pointerup", endStroke);
+    canvas.addEventListener("pointercancel", endStroke);
+
+    document.getElementById("mode-rc").addEventListener("click", () => setMode("rc"));
+    document.getElementById("mode-diode").addEventListener("click", () => setMode("diode"));
+    document.getElementById("try").addEventListener("click", () => {
+      state.trying = true;
+      resetGuess(false);
+      verdictEl.textContent = "沿横轴从左画到右，画完点揭晓。";
+      redraw();
+    });
+    document.getElementById("listen").addEventListener("click", () => {
+      state.trying = false;
+      state.guess = null;
+      state.revealed = true;
+      verdictEl.textContent = verdictText(null);
+      redraw();
+    });
+    document.getElementById("reveal").addEventListener("click", () => {
+      if (!state.guess) return;
+      state.revealed = true;
+      verdictEl.textContent = verdictText(state.guess);
+      redraw();
+    });
+    document.getElementById("reset").addEventListener("click", () => {
+      state.trying = true;
+      resetGuess(false);
+      redraw();
+    });
+
+    function bindRange(id, key, parse) {
+      document.getElementById(id).addEventListener("input", (event) => {
+        state[key] = parse(event.target.value);
+        updateLabels();
+        if (state.revealed && state.guess) verdictEl.textContent = verdictText(state.guess);
+        redraw();
+      });
+    }
+    bindRange("us", "us", Number);
+    bindRange("r", "rKohm", Number);
+    bindRange("c", "cUf", Number);
+    bindRange("isat", "isatPa", Number);
+    bindRange("temp", "tempK", Number);
+
+    updateLabels();
+    redraw();
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# Private learning records and temporary agent output
+/.agents/study/
+/.agents/tmp/
+
+# Backups and local credentials
+*.bak
+*.bak.*
+.env
+.env.*
+*.pem
+*.key
+
+# Local Python and operating-system artifacts
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db

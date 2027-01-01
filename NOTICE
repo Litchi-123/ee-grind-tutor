@@ -1,0 +1,63 @@
+ee-grind-tutor — Attribution and modification notices
+
+Upstream project: SenmuuuuW/dsh-Grind
+https://github.com/SenmuuuuW/dsh-Grind
+Upstream revision: ff0679d92e2ecdbf5601ffb42184764bc71668f2
+Upstream package version at that revision: 0.5.2
+
+Copyright (c) 2026 SenmuuuuW
+Copyright (c) 2026 Litchi-123 (modifications and standalone demos)
+
+This distribution contains adaptations of upstream MIT-licensed teaching
+instructions, protocol definitions and browser algorithms. The full MIT
+License, including the upstream copyright notice, is provided in LICENSE.
+Each standalone HTML demo also carries the full license in its source.
+
+Sources / 来源（均固定到上述提交）
+
+SKILL.md — teaching, planning and repair instructions:
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/skills/teach.md
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/skills/plan-course.md
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/skills/lesson-kinds.md
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/skills/teach-idea.md
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/skills/teach-repair.md
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/schema.ts
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/recall.ts
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/lecture/retell.ts
+
+references/02-whiteboard-protocol.schema.json — protocol shapes and limits:
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/lecture/schema.ts
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/lecture/types.ts
+
+demos/canvas-circle-query.html — circle geometry and board hit testing:
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/client/lecture/circle/shape.ts
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/client/lecture/circle/read.ts
+
+demos/sketch-predict-overlay.html — prediction comparison and circuit models:
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/lecture/guess.ts
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/lecture/labs/electric.ts
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/model/lecture/labs/devices-diode.ts
+
+Modifications / 修改范围
+
+- Consolidated electrical-engineering teaching rules into an Agent Skill.
+- Removed DSH/Cordis host and model-vendor dependencies.
+- Added Markdown conversation instructions and a local JSON storage contract.
+- Defined 1/3/7/14/30-day review intervals without the extra date offset;
+  first attempts and incorrect reviews are scheduled for the following day.
+- Reconstructed a host-independent JSON Schema, removed its private identifier,
+  and retained local schema references.
+- Adapted circle selection and curve comparison into two self-contained HTML
+  demos; added license notices and pinned upstream source links.
+- Marked instructional learner examples as fictional.
+
+Excluded upstream assets / 不随本包分发的资源
+
+This package does not contain upstream character artwork, illustrations,
+equipment images, voice models, font files or bundled third-party components.
+Their licenses are not replaced by this package's MIT License. In particular,
+upstream artwork has separate CC BY-NC-SA 4.0 terms. See the upstream NOTICE:
+https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/NOTICE
+
+This project is an adaptation, not an official upstream release, and does not
+imply endorsement by SenmuuuuW or DeepSeek.

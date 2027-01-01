@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<!--
+Adapted from SenmuuuuW/dsh-Grind at ff0679d92e2ecdbf5601ffb42184764bc71668f2
+MIT License
+
+Copyright (c) 2026 SenmuuuuW
+Copyright (c) 2026 Litchi-123 (modifications and standalone demos)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>画圈空间反查 · Circled</title>
+  <style>
+    :root {
+      --bg: #eef2f5;
+      --ink: #1b2430;
+      --muted: #5b6773;
+      --card: #fff;
+      --line: #d3dbe3;
+      --loop: #b42318;
+      --hit: #0f6e56;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 "Segoe UI", "PingFang SC", sans-serif; }
+    header, main { width: min(1180px, calc(100% - 24px)); margin: 0 auto; }
+    header { padding: 18px 0 8px; }
+    h1 { font-size: 1.35rem; margin: 0 0 6px; }
+    .lead { margin: 0; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.9fr); gap: 16px; padding: 12px 0 28px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+    canvas {
+      width: 100%; height: auto; display: block; background: #fbfcfd;
+      border: 1px solid var(--line); border-radius: 10px; touch-action: none; cursor: crosshair;
+    }
+    textarea, button { font: inherit; }
+    textarea {
+      width: 100%; min-height: 72px; border: 1px solid var(--line); border-radius: 10px;
+      padding: 8px 10px; resize: vertical;
+    }
+    button {
+      border: 1px solid var(--line); background: #fff; border-radius: 999px;
+      padding: 8px 14px; min-height: 44px; cursor: pointer;
+    }
+    pre {
+      margin: 8px 0 0; padding: 10px; background: #f6f8fa; border-radius: 10px;
+      overflow: auto; max-height: 280px; font: 12px/1.4 Consolas, "Courier New", monospace;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    h2 { font-size: 1rem; margin: 14px 0 6px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .hint { color: var(--muted); font-size: 0.9rem; }
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+      h1 { font-size: 1.2rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>圈住没懂的地方</h1>
+    <p class="lead">白板上有直流电路、公式便签和波形便签。手动画圈后，右侧给出标准 Circled JSON，以及将发给模型的追问上下文。</p>
+  </header>
+  <main class="layout">
+    <section class="card">
+      <canvas id="board" width="760" height="560" aria-label="可画圈白板"></canvas>
+      <div class="row">
+        <button type="button" id="clear">清除圈选</button>
+      </div>
+      <p class="hint">可圈电阻、电源、节点、公式或曲线的一段。点一下算 tap，横划算 line，围一圈算 loop。算法对照 <a href="https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/client/lecture/circle/shape.ts"><code>src/client/lecture/circle/shape.ts</code></a> 与 <a href="https://github.com/SenmuuuuW/dsh-Grind/blob/ff0679d92e2ecdbf5601ffb42184764bc71668f2/src/client/lecture/circle/read.ts"><code>read.ts</code></a>。</p>
+    </section>
+    <aside class="card">
+      <label>追问
+        <textarea id="question" maxlength="300">这里为什么电流会从节点 A 分成两路？</textarea>
+      </label>
+      <h2>Circled</h2>
+      <pre id="circled">null</pre>
+      <h2>发给 LLM 的上下文</h2>
+      <pre id="context">{}</pre>
+    </aside>
+  </main>
+  <script>
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+    const circledEl = document.getElementById("circled");
+    const contextEl = document.getElementById("context");
+    const questionEl = document.getElementById("question");
+
+    const items = [
+      { at: "dc-demo:1", kind: "part", spots: ["sVs"], words: "直流电源 Vs = 6 V", box: { x: 48, y: 78, w: 70, h: 150 } },
+      { at: "dc-demo:1", kind: "part", spots: ["sR1"], words: "电阻 R1 = 1 kΩ", box: { x: 168, y: 58, w: 120, h: 46 } },
+      { at: "dc-demo:1", kind: "part", spots: ["sR2"], words: "电阻 R2 = 2 kΩ", box: { x: 168, y: 188, w: 120, h: 46 } },
+      { at: "dc-demo:1", kind: "node", spots: ["sA"], words: "节点 A", within: "节点 A 是 R1 与 R2 的分支点", box: { x: 292, y: 118, w: 36, h: 36 } },
+      { at: "dc-demo:1", kind: "part", spots: ["sGnd"], words: "参考地", box: { x: 48, y: 248, w: 280, h: 28 } },
+      { at: "dc-demo:2", kind: "formula", spots: ["u0-18"], words: "并联分流 I1 = Us/R1，I2 = Us/R2", within: "并联分流 I1 = Us/R1，I2 = Us/R2", box: { x: 430, y: 48, w: 290, h: 150 } },
+      { at: "dc-demo:3", kind: "wave", spots: ["x0:0:1"], words: "RC 充电曲线从 0 升到终值", within: "横轴时间，纵轴电容电压", box: { x: 430, y: 230, w: 290, h: 250 } }
+    ];
+
+    const state = { drawing: false, dots: [], region: null, circled: null };
+
+    function boundsOf(dots) {
+      const xs = dots.map((d) => d.x);
+      const ys = dots.map((d) => d.y);
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+    }
+    function inBox(box, at, room = 0) {
+      return at.x >= box.x - room && at.x <= box.x + box.w + room && at.y >= box.y - room && at.y <= box.y + box.h + room;
+    }
+    function middle(box) { return { x: box.x + box.w / 2, y: box.y + box.h / 2 }; }
+    function inLoop(dots, at) {
+      let turns = 0;
+      for (let i = 0, j = dots.length - 1; i < dots.length; j = i, i += 1) {
+        const a = dots[i];
+        const b = dots[j];
+        if (a.y > at.y !== b.y > at.y && at.x < ((b.x - a.x) * (at.y - a.y)) / (b.y - a.y) + a.x) {
+          turns += a.y > at.y ? 1 : -1;
+        }
+      }
+      return turns !== 0;
+    }
+    function regionOf(dots) {
+      const box = boundsOf(dots);
+      if (Math.max(box.w, box.h) < 9) return { kind: "tap", box, has: (at) => inBox(box, at, 1) };
+      if (box.h < 14 && box.w > box.h * 3) {
+        const band = { x: box.x, y: box.y - 26, w: box.w, h: box.h + 26 + 2 };
+        return { kind: "line", box: band, has: (at) => inBox(band, at) };
+      }
+      return { kind: "loop", box, has: (at) => inBox(box, at) && inLoop(dots, at) };
+    }
+    function grid(box, n = 6) {
+      return Array.from({ length: n * n }, (_, i) => ({
+        x: box.x + (box.w * ((i % n) + 0.5)) / n,
+        y: box.y + (box.h * (Math.floor(i / n) + 0.5)) / n
+      }));
+    }
+    function shareOf(dots, has) {
+      return dots.length === 0 ? 0 : dots.filter(has).length / dots.length;
+    }
+
+    function spotsFor(item, region) {
+      if (item.kind !== "wave") return item.spots.slice();
+      const hits = grid(item.box, 8).filter(region.has);
+      if (hits.length === 0) return item.spots.slice();
+      const xs = hits.map((p) => (p.x - item.box.x) / item.box.w);
+      const a = Math.max(0, Math.min(...xs));
+      const b = Math.min(1, Math.max(...xs));
+      return ["x0:" + a.toFixed(2) + ":" + b.toFixed(2)];
+    }
+
+    function readBoard(region) {
+      const dots = region.kind === "tap" ? [middle(region.box)] : grid(region.box, 8).filter(region.has);
+      const ranked = items
+        .map((item) => ({ item, share: shareOf(dots, (at) => inBox(item.box, at, 4)) }))
+        .filter((row) => row.share > 0)
+        .sort((a, b) => b.share - a.share);
+      if (ranked.length === 0) return null;
+      const main = ranked[0].item;
+      const caught = { spots: spotsFor(main, region), words: main.words, within: main.within };
+      if (region.kind === "tap") return { at: main.at, spots: caught.spots, words: caught.words, within: caught.within };
+      const rest = ranked.slice(1).flatMap(({ item, share }) => {
+        if (item.at === main.at && item.spots[0] === main.spots[0]) return [];
+        if (share < 0.2 && shareOf(grid(item.box), region.has) < 0.5) return [];
+        return [{ item, spots: spotsFor(item, region) }];
+      }).slice(0, 7);
+      if (rest.length === 0) {
+        const out = { at: main.at, spots: caught.spots, words: caught.words };
+        if (caught.within) out.within = caught.within;
+        return out;
+      }
+      const words = [main.words].concat(rest.map((row) => row.item.words)).join("；");
+      return {
+        at: main.at,
+        spots: caught.spots,
+        words: words.slice(0, 1200),
+        more: rest.map((row) => ({ at: row.item.at, spots: row.spots }))
+      };
+    }
+
+    function drawCircuit() {
+      ctx.strokeStyle = "#1b2430";
+      ctx.fillStyle = "#1b2430";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(58, 96, 50, 110);
+      ctx.fillText("Vs", 72, 92);
+      ctx.fillText("6 V", 68, 156);
+      ctx.beginPath();
+      ctx.moveTo(83, 96); ctx.lineTo(83, 70); ctx.lineTo(168, 70);
+      ctx.moveTo(83, 206); ctx.lineTo(83, 262); ctx.lineTo(330, 262);
+      ctx.stroke();
+      ctx.strokeRect(178, 58, 100, 28);
+      ctx.fillText("R1 1 kΩ", 188, 52);
+      ctx.strokeRect(178, 188, 100, 28);
+      ctx.fillText("R2 2 kΩ", 188, 232);
+      ctx.beginPath();
+      ctx.moveTo(278, 72); ctx.lineTo(310, 72); ctx.lineTo(310, 202); ctx.lineTo(278, 202);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(310, 136, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillText("A", 322, 132);
+      ctx.beginPath();
+      ctx.moveTo(300, 262); ctx.lineTo(360, 262);
+      ctx.moveTo(312, 270); ctx.lineTo(348, 270);
+      ctx.moveTo(322, 278); ctx.lineTo(338, 278);
+      ctx.stroke();
+    }
+
+    function drawNotes() {
+      ctx.fillStyle = "#fff8e8";
+      ctx.strokeStyle = "#d7c08a";
+      ctx.lineWidth = 1.5;
+      roundRect(430, 48, 290, 150, 10);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#1b2430";
+      ctx.font = "15px Segoe UI, sans-serif";
+      wrapText("并联分流", 446, 74);
+      wrapText("I1 = Us / R1", 446, 102);
+      wrapText("I2 = Us / R2", 446, 128);
+      wrapText("节点 A 电流守恒", 446, 154);
+
+      ctx.fillStyle = "#eef6ff";
+      ctx.strokeStyle = "#9bb6d3";
+      roundRect(430, 230, 290, 250, 10);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#1b2430";
+      ctx.fillText("RC 充电波形", 446, 254);
+      ctx.strokeStyle = "#1f4e79";
+      ctx.beginPath();
+      for (let i = 0; i <= 40; i += 1) {
+        const t = i / 40;
+        const x = 456 + t * 240;
+        const y = 440 - (1 - Math.exp(-t * 5)) * 150;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = "#8aa0b5";
+      ctx.beginPath();
+      ctx.moveTo(456, 450); ctx.lineTo(700, 450);
+      ctx.moveTo(456, 450); ctx.lineTo(456, 280);
+      ctx.stroke();
+    }
+
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+    function wrapText(text, x, y) { ctx.fillText(text, x, y); }
+
+    function drawHits() {
+      if (!state.circled) return;
+      const keys = new Set([state.circled.at + "|" + state.circled.spots[0]]);
+      (state.circled.more || []).forEach((row) => keys.add(row.at + "|" + row.spots[0]));
+      items.forEach((item) => {
+        const hit = state.circled.words.includes(item.words) || (item.at === state.circled.at && item.spots[0] === state.circled.spots[0]);
+        if (!hit && !(state.circled.more || []).some((row) => row.at === item.at && row.spots[0].slice(0, 2) === item.spots[0].slice(0, 2))) return;
+        ctx.strokeStyle = "rgba(15, 110, 86, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(item.box.x - 3, item.box.y - 3, item.box.w + 6, item.box.h + 6);
+      });
+    }
+
+    function drawLoop() {
+      if (state.dots.length === 0) return;
+      ctx.strokeStyle = "#b42318";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      state.dots.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+      if (!state.drawing && state.dots.length > 2) ctx.closePath();
+      ctx.stroke();
+    }
+
+    function redraw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#fbfcfd";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#1b2430";
+      ctx.font = "16px Segoe UI, sans-serif";
+      ctx.fillText("直流电路 · 段 dc-demo:1", 48, 36);
+      drawCircuit();
+      drawNotes();
+      drawHits();
+      drawLoop();
+    }
+
+    function canvasPoint(event) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+        y: ((event.clientY - rect.top) / rect.height) * canvas.height
+      };
+    }
+
+    function publish() {
+      const circled = state.circled;
+      circledEl.textContent = JSON.stringify(circled, null, 2);
+      const context = {
+        protocol: "ee-grind-whiteboard/v1",
+        kind: "answer",
+        question: questionEl.value.trim().slice(0, 300),
+        circled,
+        board: {
+          segmentId: "dc-demo",
+          visible: items.map((item) => ({ at: item.at, words: item.words }))
+        },
+        instruction: "只回答圈住的地方。先用板上已有的数，再补一句凭什么。不要重讲整节课。"
+      };
+      contextEl.textContent = JSON.stringify(context, null, 2);
+    }
+
+    canvas.addEventListener("pointerdown", (event) => {
+      try { canvas.setPointerCapture(event.pointerId); } catch (err) { /* 无活动指针时仍继续画 */ }
+      state.drawing = true;
+      state.dots = [canvasPoint(event)];
+      state.circled = null;
+      redraw();
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (!state.drawing) return;
+      state.dots.push(canvasPoint(event));
+      redraw();
+    });
+    function finish() {
+      if (!state.drawing) return;
+      state.drawing = false;
+      if (state.dots.length === 0) return;
+      state.region = regionOf(state.dots);
+      state.circled = readBoard(state.region);
+      publish();
+      redraw();
+    }
+    canvas.addEventListener("pointerup", finish);
+    canvas.addEventListener("pointercancel", finish);
+    document.getElementById("clear").addEventListener("click", () => {
+      state.dots = [];
+      state.region = null;
+      state.circled = null;
+      publish();
+      redraw();
+    });
+    questionEl.addEventListener("input", publish);
+
+    publish();
+    redraw();
+  </script>
+</body>
+</html>

@@ -1,0 +1,401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EE Grind host-free whiteboard protocol",
+  "description": "Framework-agnostic reconstruction of dsh-Grind lecture steps. Limits and Circled shape come from src/model/lecture/schema.ts and types.ts. Host tools, Cordis, and vendor TTS fields are omitted.",
+  "$defs": {
+    "BoardId": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+      "description": "src/model/lecture/schema.ts Id"
+    },
+    "BoardKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}:\\d{1,2}(?::v)?$",
+      "description": "src/model/lecture/types.ts boardKey. Segment id plus 1-based step, optional :v"
+    },
+    "Spot": {
+      "type": "string",
+      "pattern": "^[umslxrpq][\\w.,:@>-]{1,79}$",
+      "description": "src/model/lecture/schema.ts CircledSchema spots. Prefixes documented in src/client/lecture/circle/read.ts"
+    },
+    "Where": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "spots"],
+      "properties": {
+        "at": { "$ref": "#/$defs/BoardKey" },
+        "spots": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/Spot" }
+        }
+      }
+    },
+    "Circled": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "spots", "words"],
+      "properties": {
+        "at": { "$ref": "#/$defs/BoardKey" },
+        "spots": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/Spot" }
+        },
+        "words": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "within": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "more": {
+          "type": "array",
+          "maxItems": 7,
+          "items": { "$ref": "#/$defs/Where" }
+        }
+      },
+      "description": "src/model/lecture/types.ts Circled. words is the same sentence shown to learner and tutor."
+    },
+    "GuessInvite": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 90
+    },
+    "WriteAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "text"],
+      "properties": {
+        "type": { "const": "write" },
+        "id": { "$ref": "#/$defs/BoardId" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 700 },
+        "style": { "enum": ["key", "example", "careful"] }
+      }
+    },
+    "DeriveAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "lines"],
+      "properties": {
+        "type": { "const": "derive" },
+        "id": { "$ref": "#/$defs/BoardId" },
+        "lines": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 7,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tex"],
+            "properties": {
+              "tex": { "type": "string", "minLength": 1, "maxLength": 300 },
+              "why": { "type": "string", "maxLength": 60 }
+            }
+          }
+        }
+      }
+    },
+    "MarkAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "target", "snippet", "style"],
+      "properties": {
+        "type": { "const": "mark" },
+        "target": { "$ref": "#/$defs/BoardId" },
+        "snippet": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "style": { "enum": ["circle", "highlight", "underline"] },
+        "note": { "type": "string", "minLength": 1, "maxLength": 40 }
+      }
+    },
+    "PlotAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "fn", "xMin", "xMax"],
+      "properties": {
+        "type": { "const": "plot" },
+        "id": { "$ref": "#/$defs/BoardId" },
+        "fn": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "xMin": { "type": "number" },
+        "xMax": { "type": "number" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "xLabel": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "yLabel": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "guess": { "$ref": "#/$defs/GuessInvite" }
+      }
+    },
+    "SchematicPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "a", "b"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": {
+          "enum": ["source", "resistor", "lamp", "switch", "ammeter", "voltmeter", "capacitor", "inductor", "diode", "ground"]
+        },
+        "a": { "type": "string" },
+        "b": { "type": "string" },
+        "value": { "type": "number", "exclusiveMinimum": 0 },
+        "closed": { "type": "boolean" },
+        "note": { "type": "string", "minLength": 1, "maxLength": 14 }
+      }
+    },
+    "SchematicAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "circuit"],
+      "properties": {
+        "type": { "const": "schematic" },
+        "id": { "$ref": "#/$defs/BoardId" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "guess": { "$ref": "#/$defs/GuessInvite" },
+        "circuit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["parts"],
+          "properties": {
+            "parts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": { "$ref": "#/$defs/SchematicPart" }
+            },
+            "wires": { "type": "array", "maxItems": 40, "items": { "type": "string" } },
+            "nodes": {
+              "type": "array",
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["at", "name"],
+                "properties": {
+                  "at": { "type": "string" },
+                  "name": { "type": "string" }
+                }
+              }
+            },
+            "find": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "quantity"],
+              "properties": {
+                "id": { "type": "string" },
+                "quantity": { "enum": ["current", "voltage", "power"] }
+              }
+            }
+          }
+        }
+      }
+    },
+    "AskAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "question"],
+      "properties": {
+        "type": { "const": "ask" },
+        "question": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": { "type": "string", "minLength": 1, "maxLength": 120 }
+        },
+        "replies": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 5,
+          "items": { "type": "string", "minLength": 1, "maxLength": 400 }
+        },
+        "answer": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "point": { "type": "integer", "minimum": 1, "maximum": 8 }
+      }
+    },
+    "Action": {
+      "oneOf": [
+        { "$ref": "#/$defs/WriteAction" },
+        { "$ref": "#/$defs/DeriveAction" },
+        { "$ref": "#/$defs/MarkAction" },
+        { "$ref": "#/$defs/PlotAction" },
+        { "$ref": "#/$defs/SchematicAction" },
+        { "$ref": "#/$defs/AskAction" }
+      ]
+    },
+    "Step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["say"],
+      "properties": {
+        "say": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "do": { "$ref": "#/$defs/Action" }
+      },
+      "description": "src/model/lecture/schema.ts StepSchema. Tutor submits one sentence and at most one board action."
+    },
+    "LessonCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["want", "stuck", "because", "words", "try"],
+      "properties": {
+        "kind": { "enum": ["idea", "solve", "make", "past", "keep"] },
+        "want": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "stuck": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "because": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "breaks": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "words": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["word", "plain"],
+            "properties": {
+              "word": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "en": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "plain": { "type": "string", "minLength": 1, "maxLength": 160 },
+              "def": { "type": "string", "minLength": 1, "maxLength": 300 }
+            }
+          }
+        },
+        "try": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "next": { "type": "string", "minLength": 1, "maxLength": 300 }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "kind", "title", "steps"],
+  "properties": {
+    "v": { "const": 1 },
+    "kind": { "enum": ["lesson", "answer"] },
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "covers": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1, "maximum": 8 }
+    },
+    "card": { "$ref": "#/$defs/LessonCard" },
+    "circled": { "$ref": "#/$defs/Circled" },
+    "question": { "type": "string", "maxLength": 300 },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/Step" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "lesson" } }, "required": ["kind"] },
+      "then": { "properties": { "steps": { "minItems": 3, "maxItems": 9 } } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "answer" } }, "required": ["kind"] },
+      "then": { "properties": { "steps": { "minItems": 1, "maxItems": 5 } } }
+    }
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "kind": "lesson",
+      "title": "开关合上以后，电容电压为什么不是立刻等于电源？",
+      "covers": [1, 2],
+      "card": {
+        "kind": "idea",
+        "want": "RC 串联电路刚合闸时，要用示波器看电容电压怎么升上去。同学说电阻两端电压一开始就是 0，所以电容应该马上充满。",
+        "stuck": "把电容当成已经稳态的开路或短路，看不到电流给电容充电需要时间。",
+        "because": "电容电压不能跳变。合闸瞬间电容仍是 0 V，电源电压全加在电阻上，电流最大；电荷积起来以后，电阻分到的电压变小，电流也变小。",
+        "breaks": "若把电容换成导线，电压不再按指数上升。若电阻为 0，理想模型里电流不再受电阻限制。",
+        "words": [
+          {
+            "word": "时间常数",
+            "en": "time constant",
+            "plain": "RC 乘积，决定电压爬升有多快",
+            "def": "一阶 RC 电路中 τ = RC。充电时经过 1 个 τ，电容电压达到终值与初值之差的约 63.2%。"
+          },
+          {
+            "word": "阶跃响应",
+            "en": "step response",
+            "plain": "电源突然从 0 跳到某个直流值以后，电路怎么过渡到新稳态",
+            "def": "输入为阶跃信号时，电路输出随时间的变化。零状态 RC 充电满足 Uc(t) = Us(1 - e^(-t/RC))。"
+          }
+        ],
+        "try": "把 R 加倍，其他不变。先画出你认为的新曲线，再揭晓。",
+        "next": "放电时电流方向为什么反过来？"
+      },
+      "steps": [
+        {
+          "say": "电源 6 V，电阻 1 kΩ，电容 1000 µF，一开始电容电压是 0。开关刚合上时，电容还来不及积电荷。",
+          "do": {
+            "type": "schematic",
+            "id": "rc1",
+            "label": "串联 RC，合闸前 Uc = 0",
+            "circuit": {
+              "parts": [
+                { "id": "Vs", "kind": "source", "a": "A1", "b": "A4", "value": 6 },
+                { "id": "R1", "kind": "resistor", "a": "B1", "b": "C1", "value": 1000 },
+                { "id": "C1", "kind": "capacitor", "a": "D1", "b": "D4", "value": 0.001 },
+                { "id": "S1", "kind": "switch", "a": "A1", "b": "B1", "closed": true }
+              ],
+              "wires": ["A4-D4"],
+              "nodes": [
+                { "at": "C1", "name": "P" },
+                { "at": "D4", "name": "N" }
+              ],
+              "find": { "id": "C1", "quantity": "voltage" }
+            }
+          }
+        },
+        {
+          "say": "先别看公式。横轴是时间，纵轴是电容电压。开关合上以后，你觉得电压会怎样走到 6 V？画完再揭晓。",
+          "do": {
+            "type": "plot",
+            "id": "uc",
+            "fn": "6*(1-exp(-x/1))",
+            "xMin": 0,
+            "xMax": 5,
+            "label": "电容电压随时间怎么变",
+            "xLabel": "t / s",
+            "yLabel": "Uc / V",
+            "guess": "先画出你认为的电容电压曲线，不想画可以跳过。"
+          }
+        },
+        {
+          "say": "真曲线一开始最陡，后面越来越平。因为电流等于电阻电压除以 R，而电阻电压等于 6 V 减去电容电压。",
+          "do": {
+            "type": "derive",
+            "id": "why",
+            "lines": [
+              { "tex": "i(t) = (U_s - u_C(t))/R", "why": "电阻电压决定电流" },
+              { "tex": "u_C(t) = U_s(1-e^{-t/RC})", "why": "零状态充电，τ = RC = 1 s" },
+              { "tex": "u_C(1) \\approx 3.79\\,\\mathrm{V}", "why": "1 个时间常数到达约 63%" }
+            ]
+          }
+        },
+        {
+          "say": "把 1 秒这一点圈出来。这时电容电压不是 6 V，也不是 3 V，而是大约 3.79 V。",
+          "do": {
+            "type": "mark",
+            "target": "uc",
+            "snippet": "t = 1 s",
+            "style": "circle",
+            "note": "1 个 τ"
+          }
+        },
+        {
+          "say": "电阻改成 2 kΩ，电容仍是 1000 µF。终值还是 6 V 吗？到达 3.79 V 要更久还是更快？",
+          "do": {
+            "type": "ask",
+            "question": "R 从 1 kΩ 改成 2 kΩ，C 和电源不变。电容电压终值，以及到达约 3.79 V 所需时间，分别怎样变？",
+            "options": [
+              "终值仍是 6 V，但要更久",
+              "终值变成 3 V，时间不变",
+              "终值仍是 6 V，而且更快到达"
+            ],
+            "answer": "终值仍是 6 V，但要更久",
+            "replies": [
+              "对。稳态时电容相当于开路，终值由电源决定；τ 变大，所以爬升更慢。",
+              "终值不是电阻分压能单独定的。直流稳态下电容电流为 0，电阻上没有压降。",
+              "电阻更大时电流更小，充电更慢，不是更快。",
+              "先看稳态电容电流是不是 0，再看 τ = RC 变大还是变小。"
+            ],
+            "point": 2
+          }
+        }
+      ]
+    }
+  ]
+}
