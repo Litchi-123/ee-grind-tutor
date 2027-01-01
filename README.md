@@ -35,10 +35,17 @@ An electrical engineering tutor skill with two self-contained browser demos. Ada
 
 ## 两个 Demo
 
-| Demo | 功能 | 源码 / 下载 |
-| --- | --- | --- |
-| 画圈定位 | 在示例电路与便签上画圈，查看定位结果、Circled JSON 和追问上下文 | [canvas-circle-query.html](demos/canvas-circle-query.html) |
-| 预测叠图 | 手绘曲线，与 RC／二极管计算曲线比较；可调参数，不对预测打分 | [sketch-predict-overlay.html](demos/sketch-predict-overlay.html) |
+| Demo | 功能 | 在线体验 | 源码 / 下载 |
+| --- | --- | --- | --- |
+| 画圈定位 | 在示例电路与便签上画圈，查看定位结果、Circled JSON 和追问上下文 | [在线打开](https://litchi-123.github.io/ee-grind-tutor/demos/canvas-circle-query.html) | [canvas-circle-query.html](demos/canvas-circle-query.html) |
+| 预测叠图 | 手绘曲线，与 RC／二极管计算曲线比较；可调参数，不对预测打分 | [在线打开](https://litchi-123.github.io/ee-grind-tutor/demos/sketch-predict-overlay.html) | [sketch-predict-overlay.html](demos/sketch-predict-overlay.html) |
+
+**在线使用：**本仓库已启用 GitHub Pages，可直接点击打开：
+
+- [画圈定位（Circled）](https://litchi-123.github.io/ee-grind-tutor/demos/canvas-circle-query.html)
+- [预测叠图（RC / 二极管）](https://litchi-123.github.io/ee-grind-tutor/demos/sketch-predict-overlay.html)
+
+如需自行托管，可将整个目录部署到 GitHub Pages 或其他静态托管服务，保留 `demos/` 路径即可（GitHub 源码预览页不会直接运行 HTML）。
 
 **本地使用：**下载后用浏览器打开任意 HTML。也可在仓库根目录启动本地静态服务器：
 
@@ -47,15 +54,6 @@ python -m http.server 8000 --bind 127.0.0.1
 ```
 
 启动后访问 [画圈定位](http://127.0.0.1:8000/demos/canvas-circle-query.html) 或 [预测叠图](http://127.0.0.1:8000/demos/sketch-predict-overlay.html)。用完在终端按 Ctrl+C 停止服务器。
-
-**在线使用：**可将整个目录部署到 GitHub Pages 或其他静态托管服务，保留 `demos/` 路径。GitHub 的源码预览页不会直接运行 HTML。若未来仓库为 `Litchi-123/ee-grind-tutor` 并启用默认 Pages 地址，预期访问路径为：
-
-```text
-https://Litchi-123.github.io/ee-grind-tutor/demos/canvas-circle-query.html
-https://Litchi-123.github.io/ee-grind-tutor/demos/sketch-predict-overlay.html
-```
-
-上述在线地址是部署后的预期地址，**本包尚未部署或验证这些地址**。
 
 两个演示均内联 HTML、CSS 和 JavaScript，不需要 npm、后端或第三方脚本。画圈演示只展示拟交给模型的上下文，不实际调用模型；两个演示也不自动保存学习记录。页面中的上游源码链接只在点击时访问 GitHub。
 
